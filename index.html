@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Академия Кофемашины</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Академия">
+<meta name="theme-color" content="#FFFFFF">
+<style>body{margin:0;background:#F2F2F7;font:17px/1.4 -apple-system,Roboto,sans-serif;color:#1C1C1E}.c{padding:64px 24px;text-align:center}.s{color:#6E6E73;font-size:15px}</style>
+</head>
+<body>
+<div class="c" id="m"><b>Академия</b><div class="s">Загружаю…</div></div>
+<script>
+/* Загрузчик PWA. Страница мини-аппа живёт в n8n, здесь мы её забираем, вставляем прослойку вместо Telegram
+   и показываем на своём адресе (без «песочницы» n8n: работают localStorage, установка на экран, офлайн). */
+(function () {
+  var N8N = 'https://n8n.cmportal.ru';
+  // Режим: ?dev=1 стенд, ?dev=0 рабочая версия. ?cmp=1 показывает переключатель для сравнения
+  try {
+    var q = location.search.match(/[?&]dev=([01])/); if (q) localStorage.setItem('km_pwa_dev', q[1]);
+    var c = location.search.match(/[?&]cmp=([01])/); if (c) localStorage.setItem('km_pwa_cmp', c[1]);
+    if (q || c) history.replaceState(null, '', location.pathname + location.hash); // чтобы переключатель не перебивался адресом
+  } catch (e) {}
+  var DEV = false, CMP = false; try { DEV = localStorage.getItem('km_pwa_dev') === '1'; CMP = localStorage.getItem('km_pwa_cmp') === '1'; } catch (e) {}
+  var PAGE = N8N + '/webhook/' + (DEV ? 'km-app-dev' : 'km-app');
+  var CACHE = 'km-pwa-page';
+  var t = null;
+  try { t = localStorage.getItem('km_pwa_t'); } catch (e) {}
+  if (!t) { location.replace('login.html'); return; }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+
+  var SW = CMP ? '<div id="kmCmp" style="position:fixed;z-index:99999;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));display:flex;gap:2px;padding:3px;border-radius:20px;background:rgba(28,28,30,.88);font:600 13px -apple-system,Roboto,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)">' +
+    '<button onclick="try{localStorage.setItem(\'km_pwa_dev\',\'0\')}catch(e){};location.reload()" style="border:0;border-radius:16px;padding:7px 12px;font:inherit;' + (DEV ? 'background:transparent;color:#ccc' : 'background:#fff;color:#111') + '">Рабочая</button>' +
+    '<button onclick="try{localStorage.setItem(\'km_pwa_dev\',\'1\')}catch(e){};location.reload()" style="border:0;border-radius:16px;padding:7px 12px;font:inherit;' + (DEV ? 'background:#FF9500;color:#fff' : 'background:transparent;color:#ccc') + '">Стенд</button></div>' : '';
+  var HEAD = '<script src="pwa-shim.js"><\/script>' +
+    '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png">' +
+    '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">' +
+    '<meta name="apple-mobile-web-app-title" content="Академия"><meta name="theme-color" content="#FFFFFF">';
+
+  function show(html) {
+    var i = html.indexOf('<\/script>');
+    if (i < 0) throw new Error('bad page');
+    html = html.slice(0, i + 9) + HEAD + html.slice(i + 9);
+    // адреса API и фото в мини-аппе считаются от текущего сайта: направляем их в n8n
+    html = html.split("location.origin + '/webhook/").join("'" + N8N + "/webhook/");
+    // вход по паролю пока понимает только стенд: рабочий экран ходит в API стенда (данные общие)
+    if (!DEV) html = html.split("/webhook/km-api'").join("/webhook/km-api-dev'");
+    if (SW) html = html.replace('</body>', SW + '</body>');
+    document.open(); document.write(html); document.close();
+  }
+  function fromCache() {
+    if (!window.caches) return Promise.reject();
+    return caches.open(CACHE).then(function (c) { return c.match(PAGE); }).then(function (r) { if (!r) throw 0; return r.text(); });
+  }
+
+  fetch(PAGE, { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw 0; var copy = r.clone(); if (window.caches) caches.open(CACHE).then(function (c) { c.put(PAGE, copy); }); return r.text(); })
+    .then(show)
+    .catch(function () { // нет сети: последняя сохранённая версия
+      fromCache().then(show).catch(function () {
+        document.getElementById('m').innerHTML = '<b>Нет связи с сервером</b><div class="s">Проверь интернет и открой Академию ещё раз</div>';
+      });
+    });
+})();
+</script>
+</body>
+</html>

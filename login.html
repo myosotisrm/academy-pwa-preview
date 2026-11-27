@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Академия Кофемашины</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Академия">
+<meta name="theme-color" content="#FFFFFF">
+<style>
+  :root { --blue: #0B63E5; --pink: #E5326E; --bg: #F2F2F7; --card: #fff; --txt: #1C1C1E; --sub: #6E6E73; --line: #E5E5EA; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--txt);
+    font: 17px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center; padding: max(48px, env(safe-area-inset-top)) 20px 32px; }
+  .wrap { width: 100%; max-width: 380px; }
+  .logo { width: 72px; height: 72px; border-radius: 18px; display: block; margin: 0 auto 16px; }
+  h1 { font-size: 28px; line-height: 1.15; text-align: center; margin: 0 0 6px; }
+  .lead { text-align: center; color: var(--sub); margin: 0 0 28px; font-size: 15px; }
+  .card { background: var(--card); border-radius: 14px; overflow: hidden; }
+  label { display: block; padding: 0 16px; }
+  label + label { border-top: 1px solid var(--line); }
+  input { width: 100%; border: 0; outline: 0; font: inherit; padding: 15px 0; background: transparent; color: var(--txt); }
+  button { width: 100%; margin-top: 16px; border: 0; border-radius: 14px; padding: 15px; font-family: inherit; font-size: 17px; font-weight: 600; line-height: 1.2;
+    background: var(--blue); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  .err { color: #D70015; font-size: 15px; text-align: center; min-height: 22px; margin-top: 12px; }
+  .hint { margin-top: 28px; font-size: 14px; color: var(--sub); text-align: center; }
+  .install { margin-top: 28px; background: var(--card); border-radius: 14px; padding: 14px 16px; font-size: 15px; display: none; }
+  .install b { display: block; margin-bottom: 4px; }
+  .install .ghost { background: transparent; color: var(--blue); padding: 8px 0 0; margin: 0; text-align: left; width: auto; }
+  .dot { color: var(--pink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <img class="logo" src="icon-192.png" alt="">
+  <h1>Академия<span class="dot">.</span></h1>
+  <p class="lead">Войди по логину и паролю, которые прислал менеджер</p>
+
+  <form id="f" class="card" autocomplete="on">
+    <label><input id="l" name="username" autocomplete="username" placeholder="Логин" autocapitalize="none" spellcheck="false" required></label>
+    <label><input id="p" name="password" type="password" autocomplete="current-password" placeholder="Пароль" required></label>
+  </form>
+  <button id="go" form="f" type="submit">Войти</button>
+  <div class="err" id="e"></div>
+
+  <div class="install" id="ios"><b>Добавь Академию на экран</b>В Safari нажми «Поделиться», потом «На экран „Домой“». Академия будет открываться как приложение.</div>
+  <div class="install" id="and"><b>Установить Академию</b>Будет открываться как приложение, с иконкой на экране.<button class="ghost" id="inst" type="button">Установить</button></div>
+
+  <p class="hint">Нет логина или забыл пароль? Попроси менеджера кофейни выдать новый.</p>
+</div>
+<script>
+(function () {
+  var f = document.getElementById('f'), go = document.getElementById('go'), e = document.getElementById('e');
+  var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  try { if (localStorage.getItem('km_pwa_t')) { location.replace('./'); return; } } catch (x) {}
+
+  f.addEventListener('submit', function (ev) {
+    ev.preventDefault(); e.textContent = ''; go.disabled = true; go.textContent = 'Входим…';
+    fetch('https://n8n.cmportal.ru/webhook/km-pwa-login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ login: document.getElementById('l').value.trim().toLowerCase(), pass: document.getElementById('p').value, ua: navigator.userAgent }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.token) throw new Error((j && j.err) || 'Не получилось войти');
+        localStorage.setItem('km_pwa_t', j.token);
+        if (j.name) localStorage.setItem('km_pwa_name', j.name);
+        location.replace('./');
+      })
+      .catch(function (x) {
+        e.textContent = x && x.message && x.message !== 'Failed to fetch' ? x.message : 'Нет связи с сервером. Проверь интернет';
+        go.disabled = false; go.textContent = 'Войти';
+      });
+  });
+
+  if (!standalone) {
+    var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (ios) document.getElementById('ios').style.display = 'block';
+    var deferred = null;
+    window.addEventListener('beforeinstallprompt', function (ev) { ev.preventDefault(); deferred = ev; document.getElementById('and').style.display = 'block'; });
+    document.getElementById('inst').addEventListener('click', function () { if (deferred) { deferred.prompt(); deferred = null; document.getElementById('and').style.display = 'none'; } });
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+})();
+</script>
+</body>
+</html>
